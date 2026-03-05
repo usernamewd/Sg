@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Primary Colors -->
+    <color name="primary">#6c5ce7</color>
+    <color name="primary_dark">#5b4cdb</color>
+    <color name="primary_light">#a29bfe</color>
+    <color name="secondary">#00cec9</color>
+    
+    <!-- Status Colors -->
+    <color name="danger">#ff7675</color>
+    <color name="success">#00b894</color>
+    <color name="warning">#fdcb6e</color>
+    
+    <!-- Background Colors -->
+    <color name="bg_primary">#0f0f1a</color>
+    <color name="bg_secondary">#1a1a2e</color>
+    <color name="bg_tertiary">#252542</color>
+    <color name="bg_hover">#2d2d4a</color>
+    <color name="bg_input">#16162a</color>
+    
+    <!-- Text Colors -->
+    <color name="text_primary">#ffffff</color>
+    <color name="text_secondary">#a0a0b8</color>
+    <color name="text_muted">#6c6c8a</color>
+    
+    <!-- Border Colors -->
+    <color name="border">#2d2d4a</color>
+    <color name="divider">#2d2d4a</color>
+    
+    <!-- Message Colors -->
+    <color name="message_own_start">#6c5ce7</color>
+    <color name="message_own_end">#5b4cdb</color>
+    <color name="message_other">#252542</color>
+    
+    <!-- Online Status -->
+    <color name="online">#00b894</color>
+    <color name="offline">#6c6c8a</color>
+    
+    <!-- Group/Channel Avatar Colors -->
+    <color name="group_avatar_start">#00cec9</color>
+    <color name="group_avatar_end">#00a8a8</color>
+    <color name="channel_avatar_start">#fdcb6e</color>
+    <color name="channel_avatar_end">#e6b800</color>
+    
+    <!-- Standard Android Colors -->
+    <color name="purple_200">#a29bfe</color>
+    <color name="purple_500">#6c5ce7</color>
+    <color name="purple_700">#5b4cdb</color>
+    <color name="teal_200">#00cec9</color>
+    <color name="teal_700">#00a8a8</color>
+    <color name="black">#FF000000</color>
+    <color name="white">#FFFFFFFF</color>
+</resources>

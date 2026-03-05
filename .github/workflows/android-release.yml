@@ -1,0 +1,282 @@
+name: Android Release Build
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      release_name:
+        description: 'Release Name (optional)'
+        required: false
+        default: ''
+
+env:
+  JAVA_VERSION: '17'
+  GRADLE_VERSION: '8.2'
+
+jobs:
+  build-debug:
+    name: Build Debug APK
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: gradle
+          
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+        
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+            
+      - name: Run Lint Check
+        run: ./gradlew lintDebug
+        continue-on-error: true
+        
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest
+        continue-on-error: true
+        
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug
+        
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+          
+      - name: Upload Lint Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-debug.html
+          retention-days: 7
+
+  build-release:
+    name: Build Release APK
+    runs-on: ubuntu-latest
+    needs: build-debug
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: gradle
+          
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+        
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+            
+      - name: Decode Keystore
+        env:
+          ENCODED_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$ENCODED_KEYSTORE" ]; then
+            echo "$ENCODED_KEYSTORE" | base64 -d > app/keystore.jks
+            echo "storeFile=keystore.jks" >> app/keystore.properties
+            echo "storePassword=$KEYSTORE_PASSWORD" >> app/keystore.properties
+            echo "keyAlias=$KEY_ALIAS" >> app/keystore.properties
+            echo "keyPassword=$KEY_PASSWORD" >> app/keystore.properties
+          else
+            echo "No keystore provided, building unsigned release APK"
+          fi
+          
+      - name: Build Release APK
+        run: ./gradlew assembleRelease
+        
+      - name: Sign Release APK (if keystore available)
+        env:
+          ENCODED_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ENCODED_KEYSTORE" ]; then
+            jarsigner -verbose -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore app/keystore.jks \
+              -storepass ${{ secrets.KEYSTORE_PASSWORD }} \
+              -keypass ${{ secrets.KEY_PASSWORD }} \
+              app/build/outputs/apk/release/app-release-unsigned.apk \
+              ${{ secrets.KEY_ALIAS }}
+            
+            ${ANDROID_SDK_ROOT}/build-tools/*/zipalign -v 4 \
+              app/build/outputs/apk/release/app-release-unsigned.apk \
+              app/build/outputs/apk/release/app-release.apk
+          else
+            cp app/build/outputs/apk/release/app-release-unsigned.apk \
+               app/build/outputs/apk/release/app-release.apk
+          fi
+        continue-on-error: true
+        
+      - name: Get Version Info
+        id: version
+        run: |
+          VERSION_NAME=$(grep "versionName" app/build.gradle | head -1 | sed 's/.*versionName "\(.*\)".*/\1/')
+          VERSION_CODE=$(grep "versionCode" app/build.gradle | head -1 | sed 's/.*versionCode \([0-9]*\).*/\1/')
+          echo "version_name=$VERSION_NAME" >> $GITHUB_OUTPUT
+          echo "version_code=$VERSION_CODE" >> $GITHUB_OUTPUT
+          
+      - name: Upload Release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-apk-v${{ steps.version.outputs.version_name }}
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 90
+          
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v1
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: ${{ github.event.inputs.release_name || format('Release v{0}', steps.version.outputs.version_name) }}
+          files: |
+            app/build/outputs/apk/release/app-release.apk
+          body: |
+            ## Мессенджер Android App v${{ steps.version.outputs.version_name }}
+            
+            ### Release Information
+            - **Version**: ${{ steps.version.outputs.version_name }}
+            - **Version Code**: ${{ steps.version.outputs.version_code }}
+            - **Build Date**: ${{ github.event.head_commit.timestamp }}
+            - **Commit**: ${{ github.sha }}
+            
+            ### Features
+            - Real-time messaging with Socket.IO
+            - Direct Messages (DMs)
+            - Group chats with invite links
+            - Channels for broadcasting
+            - User search and profiles
+            - Typing indicators
+            - Online/offline status
+            
+            ### Installation
+            1. Download `app-release.apk`
+            2. Enable "Install from Unknown Sources" in Android settings
+            3. Install the APK
+            4. Connect to server: `https://a9133-25f4.e.jrnm.app/`
+            
+            ### Requirements
+            - Android 7.0 (API 24) or higher
+            - Internet connection
+            
+            ### Package
+            `itsok.shitmessanger`
+          draft: false
+          prerelease: ${{ contains(github.ref, '-alpha') || contains(github.ref, '-beta') || contains(github.ref, '-rc') }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-bundle:
+    name: Build App Bundle (AAB)
+    runs-on: ubuntu-latest
+    needs: build-debug
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: gradle
+          
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+          
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+        
+      - name: Decode Keystore
+        env:
+          ENCODED_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$ENCODED_KEYSTORE" ]; then
+            echo "$ENCODED_KEYSTORE" | base64 -d > app/keystore.jks
+          fi
+          
+      - name: Build Release Bundle
+        run: ./gradlew bundleRelease
+        
+      - name: Upload Release Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-bundle
+          path: app/build/outputs/bundle/release/app-release.aab
+          retention-days: 90
+
+  notify:
+    name: Notify Build Status
+    runs-on: ubuntu-latest
+    needs: [build-debug, build-release]
+    if: always()
+    
+    steps:
+      - name: Build Status Notification
+        uses: 8398a7/action-slack@v3
+        if: always()
+        with:
+          status: ${{ job.status }}
+          channel: '#builds'
+          fields: repo,message,commit,author,action,eventName,ref,workflow
+          text: |
+            Android Build ${{ needs.build-release.result == 'success' && '✅ Succeeded' || '❌ Failed' }}
+            
+            ${{ needs.build-debug.result == 'success' && '• Debug APK: ✅' || '• Debug APK: ❌' }}
+            ${{ needs.build-release.result == 'success' && '• Release APK: ✅' || '• Release APK: ❌' }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        continue-on-error: true
