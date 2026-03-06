@@ -53,9 +53,6 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
             buildConfigField "boolean", "ENABLE_LOGGING", "false"
-            
-            // Enable R8 full mode for better optimization
-            android.enableR8.fullMode = true
         }
     }
     compileOptions {

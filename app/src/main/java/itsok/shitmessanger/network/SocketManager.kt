@@ -106,8 +106,8 @@ class SocketManager private constructor() {
                 text = messageJson.getString("text"),
                 isEdited = messageJson.optBoolean("is_edited", false),
                 createdAt = messageJson.getString("created_at"),
-                username = messageJson.optString("username", null),
-                displayName = messageJson.optString("display_name", null)
+                username = messageJson.optString("username", "").takeIf { it.isNotEmpty() },
+                displayName = messageJson.optString("display_name", "").takeIf { it.isNotEmpty() }
             )
             
             onNewMessage?.invoke(NewMessageEvent(chatId, message))
@@ -182,14 +182,14 @@ class SocketManager private constructor() {
         return Chat(
             id = json.getInt("id"),
             type = ChatType.valueOf(json.getString("type").uppercase()),
-            title = json.optString("title", null),
+            title = json.optString("title", "").takeIf { it.isNotEmpty() },
             createdBy = json.optInt("created_by", -1).takeIf { it != -1 },
             isPrivate = json.optBoolean("is_private", true),
-            inviteCode = json.optString("invite_code", null),
-            createdAt = json.optString("created_at", null),
+            inviteCode = json.optString("invite_code", "").takeIf { it.isNotEmpty() },
+            createdAt = json.optString("created_at", "").takeIf { it.isNotEmpty() },
             memberCount = json.optInt("member_count", 0),
-            lastMessage = json.optString("last_message", null),
-            lastMessageTime = json.optString("last_message_time", null),
+            lastMessage = json.optString("last_message", "").takeIf { it.isNotEmpty() },
+            lastMessageTime = json.optString("last_message_time", "").takeIf { it.isNotEmpty() },
             otherUser = otherUser
         )
     }
